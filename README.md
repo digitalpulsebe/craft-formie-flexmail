@@ -5,7 +5,7 @@ Flexmail integration for Formie
 ## Requirements
 
 This plugin requires Craft CMS >= 4.3.5 or Craft 5
-It also requires [Formie](https://github.com/verbb/formie) 2.0 or later (>3.0 for Craft 5), 
+It also requires [Formie](https://github.com/verbb/formie) 2.0 or later (3.x for Craft 5 with plugin 2.x, 4.x with plugin 3.x), 
 this plugin adds a custom integration for Formie.
 
 You also need an account at [Flexmail](https://app.flexmail.eu/auth)
