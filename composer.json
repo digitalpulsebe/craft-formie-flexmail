@@ -13,7 +13,7 @@
     "require": {
         "php": ">=8.2",
         "craftcms/cms": "^5.0.0-beta.5",
-        "verbb/formie": "^3.0.0-beta.2"
+        "verbb/formie": "^4.0.0"
     },
     "require-dev": {
         "craftcms/ecs": "dev-main"

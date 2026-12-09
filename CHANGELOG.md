@@ -1,5 +1,12 @@
 # Release Notes for Flexmail for Formie
 
+## Unreleased
+
+### Changed
+- Formie 4 support. Requires Formie 4.0 or later; use 2.x for Formie 3.
+- The integration now uses Formie 4's integration API (`fetchConfig()`, `executePayload()`, `defineClient()`), and its form settings use Formie's built-in list and field mapping UI.
+- API credentials are marked as sensitive settings.
+
 ## 2.2.0 - 2026-02-05
 
 ### Fixed

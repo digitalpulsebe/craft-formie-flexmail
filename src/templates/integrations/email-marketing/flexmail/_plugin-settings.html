@@ -1,11 +1,15 @@
+{% extends 'formie/_layouts/integrations/plugin-settings' %}
+
 {% import '_includes/forms' as forms %}
 {% import 'verbb-base/_macros' as macros %}
+
+{% block content %}
 
 {% set instructions %}
 ### Step 1. Connect to the {name} API
 1. Go to <a href="https://app.flexmail.eu/auth" target="_blank">Flexmail</a> and login to your account.
 1. Click on your profile dropdown on the top-right of the screen, and select **Settings**.
-1. In the section  **API** click **Personal access tokens**.
+1. In the section **API** click **Personal access tokens**.
 1. Click the **Create token** button.
 1. Think of a name for this token, for example: "Website CMS integration"
 1. Copy the newly created key into the **API Token** field below.
@@ -19,13 +23,7 @@
     {{ instructions | t('formie', { name: integration.displayName() }) | md }}
 </div>
 
-{% if not craft.app.config.general.allowAdminChanges %}
-    <span class="warning with-icon">
-        {{ 'Integration settings can only be editable on an environment with `allowAdminChanges` enabled.' | t('formie') | md(inlineOnly=true) }}
-    </span>
-{% endif %}
-
-{{ forms.autosuggestField({
+{{ macros.proxyField(fieldVariables, 'autosuggestField', {
     label: 'User ID' | t('formie'),
     instructions: 'Enter your {name} User ID / Customer Number (D-000000).' | t('formie', { name: integration.displayName() }),
     name: 'apiUsername',
@@ -36,7 +34,7 @@
     errors: integration.getErrors('apiUsername'),
 }) }}
 
-{{ forms.autosuggestField({
+{{ macros.proxyField(fieldVariables, 'autosuggestField', {
     label: 'API Token' | t('formie'),
     instructions: 'Enter your {name} API Token here.' | t('formie', { name: integration.displayName() }),
     name: 'apiKey',
@@ -46,3 +44,5 @@
     warning: macros.configWarning('apiKey', 'formie'),
     errors: integration.getErrors('apiKey'),
 }) }}
+
+{% endblock %}

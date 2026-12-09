@@ -1,39 +1,38 @@
 <?php
-namespace digitalpulsebe\formieflexmail\integrations\emailmarketing;
 
-use verbb\formie\base\Integration;
-use verbb\formie\base\EmailMarketing;
-use verbb\formie\elements\Submission;
-use verbb\formie\models\IntegrationCollection;
-use verbb\formie\models\IntegrationField;
-use verbb\formie\models\IntegrationFormSettings;
+namespace digitalpulsebe\formieflexmail\integrations\emailmarketing;
 
 use Craft;
 use craft\helpers\App;
 use craft\helpers\ArrayHelper;
-use craft\helpers\StringHelper;
-
 use GuzzleHttp\Client;
-
 use Throwable;
+use verbb\formie\attributes\Sensitive;
+use verbb\formie\base\EmailMarketing;
+use verbb\formie\base\Integration;
+use verbb\formie\elements\Submission;
+use verbb\formie\models\IntegrationCollection;
+use verbb\formie\models\IntegrationConfig;
+use verbb\formie\models\IntegrationField;
+use verbb\formie\models\IntegrationResult;
 
 class Flexmail extends EmailMarketing
 {
     // Static Methods
     // =========================================================================
 
-    /**
-     * @inheritDoc
-     */
     public static function displayName(): string
     {
-        return Craft::t('formie', 'Flexmail');
+        return 'Flexmail';
     }
 
     // Properties
     // =========================================================================
 
+    #[Sensitive]
     public ?string $apiKey = null;
+
+    #[Sensitive]
     public ?string $apiUsername = null;
 
     public array $defaultFields = [
@@ -41,7 +40,6 @@ class Flexmail extends EmailMarketing
         'first_name' => ['handle' => 'first_name', 'name' => 'First Name', 'required' => false],
         'name' => ['handle' => 'name', 'name' => 'Last Name', 'required' => false],
     ];
-
 
     // Public Methods
     // =========================================================================
@@ -51,48 +49,22 @@ class Flexmail extends EmailMarketing
         return Craft::t('formie', 'Sign up users to your Flexmail');
     }
 
-    /**
-     * @inheritDoc
-     */
-    public function defineRules(): array
+    public function getIconUrl(): string
     {
-        $rules = parent::defineRules();
-
-        $rules[] = [['apiKey'], 'required'];
-
-        return $rules;
+        return Craft::$app->getAssetManager()->getPublishedUrl('@digitalpulsebe/formieflexmail/assets/flexmail.svg', true);
     }
 
     public function getSettingsHtml(): ?string
     {
-        $handle = 'flexmail';
-
-        return Craft::$app->getView()->renderTemplate("formie-flexmail/integrations/email-marketing/{$handle}/_plugin-settings", [
-            'integration' => $this,
-        ]);
+        return Craft::$app->getView()->renderTemplate('formie-flexmail/integrations/email-marketing/flexmail/_plugin-settings', $this->getSettingsHtmlVariables());
     }
 
-    public function getFormSettingsHtml($form): string
-    {
-        $handle = 'flexmail';
-
-        return Craft::$app->getView()->renderTemplate("formie-flexmail/integrations/email-marketing/{$handle}/_form-settings", [
-            'integration' => $this,
-            'form' => $form,
-        ]);
-    }
-
-    public function getIconUrl(): string
-    {
-        return Craft::$app->getAssetManager()->getPublishedUrl("@digitalpulsebe/formieflexmail/assets/flexmail.svg", true);
-    }
-
-    public function fetchFormSettings(): IntegrationFormSettings
+    public function fetchConfig(): IntegrationConfig
     {
         $settings = [];
 
         try {
-            // default fields
+            // Default fields
             $fields = [];
             foreach ($this->defaultFields as $defaultField) {
                 $fields[] = new IntegrationField([
@@ -102,30 +74,27 @@ class Flexmail extends EmailMarketing
                 ]);
             }
 
-            // custom fields
-            $customFields = $this->getPaginated('custom-fields');
-            $fields = array_merge($fields, array_map(function ($field) {
-                return new IntegrationField([
+            // Custom fields
+            foreach ($this->getPaginated('custom-fields') as $field) {
+                $fields[] = new IntegrationField([
                     'handle' => $field['placeholder'],
-                    'name' => $field['name'].' ('.$field['type'].')',
+                    'name' => $field['name'] . ' (' . $field['type'] . ')',
                     'required' => false,
                 ]);
-            }, $customFields));
+            }
 
-            // interests
+            // Interests
             $interests = $this->getPaginated('interests');
             $fields[] = new IntegrationField([
                 'handle' => 'interests',
                 'name' => Craft::t('formie', 'Interests'),
                 'options' => [
                     'label' => 'Flexmail contact interests',
-                    'options' => array_map( function ($interest){
-                        return ['value' => $interest['name'], 'label' => $interest['name']];
-                        }, $interests)
-                ]
+                    'options' => array_map(fn($interest) => ['value' => $interest['name'], 'label' => $interest['name']], $interests),
+                ],
             ]);
 
-            // language
+            // Language
             $accountLanguages = $this->request('GET', 'account-contact-languages');
             $languages = $accountLanguages['languages'] ?? [];
             $fields[] = new IntegrationField([
@@ -134,26 +103,22 @@ class Flexmail extends EmailMarketing
                 'required' => true,
                 'options' => [
                     'label' => 'Flexmail contact languages',
-                    'options' => array_map( function ($language){
-                        return ['value' => $language, 'label' => $language];
-                        }, $languages)
-                ]
+                    'options' => array_map(fn($language) => ['value' => $language, 'label' => $language], $languages),
+                ],
             ]);
 
-            $sources = $this->getPaginated('sources');
-            foreach ($sources as $source) {
+            foreach ($this->getPaginated('sources') as $source) {
                 $settings['lists'][] = new IntegrationCollection([
-                    'id' => $source['id'],
+                    'id' => (string)$source['id'],
                     'name' => $source['name'],
                     'fields' => $fields,
                 ]);
             }
 
-            $optInforms = $this->getPaginated('opt-in-forms');
-            foreach ($optInforms as $source) {
+            foreach ($this->getPaginated('opt-in-forms') as $source) {
                 $settings['lists'][] = new IntegrationCollection([
-                    'id' => "opt_in_form-".$source['id'],
-                    'name' => $source['name'].' (opt-in)',
+                    'id' => 'opt_in_form-' . $source['id'],
+                    'name' => $source['name'] . ' (opt-in)',
                     'fields' => $fields,
                 ]);
             }
@@ -161,84 +126,7 @@ class Flexmail extends EmailMarketing
             Integration::apiError($this, $e);
         }
 
-        return new IntegrationFormSettings($settings);
-    }
-
-    public function sendPayload(Submission $submission): bool
-    {
-        try {
-            $fieldValues = $this->getFieldMappingValues($submission, $this->fieldMapping);
-
-            // map interests
-            $newInterests = ArrayHelper::remove($fieldValues, 'interests');
-            $payload = $this->mapContactData($fieldValues);
-
-            $isOptInForm = isset($payload['opt_in_form_id']);
-
-            if ($isOptInForm) {
-                foreach ($payload['custom_fields'] as $key => $value) {
-                    if ($value == null) {
-                        // the opt-in endpoint does not like extra custom_fields, while the contacts endpoint wants every field
-                        unset($payload['custom_fields'][$key]);
-                    }
-                }
-                if (count($payload['custom_fields']) == 0) {
-                    unset($payload['custom_fields']);
-                }
-                // create
-                $this->deliverPayload($submission, "opt-ins", $payload, 'POST');
-            } else {
-                $existingContact = $this->getExistingContact($fieldValues['email']);
-
-                if ($existingContact) {
-                    // update
-                    $contactId = $existingContact['id'];
-                    unset($payload['source']);
-                    $response = $this->deliverPayload($submission, "contacts/$contactId", $payload, 'PUT');
-                } else {
-                    // create
-                    $response = $this->deliverPayload($submission, "contacts", $payload, 'POST');
-                    $contactId = $response['id'] ?? null;
-                }
-
-                if ($response === false) {
-                    return true;
-                }
-
-                if ($newInterests) {
-                    $this->subscribeContactToInterests($contactId, $newInterests);
-                }
-            }
-
-        } catch (Throwable $e) {
-            Integration::apiError($this, $e);
-
-            return false;
-        }
-
-        return true;
-    }
-
-    protected function subscribeContactToInterests($contactId, $newInterests): void
-    {
-        // Process any interests, we need to fetch them first, then add new interests
-
-        // Cleanup and handle multiple values
-        $newInterests = array_filter(array_map('trim', explode(',', $newInterests)));
-
-        $currentInterests = $this->getPaginated("contacts/$contactId/interest-subscriptions");
-        $currentInterestIds = array_map(function ($interest) { return $interest['interest_id']; }, $currentInterests);
-        $availableInterests = collect($this->getPaginated("interests"));
-
-        foreach ($newInterests as $interestName) {
-            $interest = $availableInterests->where('name', '=', $interestName)->first();
-            if ($interest) {
-                $interestId = $interest['id'];
-                if (!in_array($interestId, $currentInterestIds)) {
-                    $this->request('POST', "contacts/$contactId/interest-subscriptions", ['json' => ['interest_id' => $interestId]]);
-                }
-            }
-        }
+        return new IntegrationConfig($settings);
     }
 
     public function fetchConnection(): bool
@@ -267,26 +155,100 @@ class Flexmail extends EmailMarketing
         return true;
     }
 
-    public function getClient(): Client
+    // Protected Methods
+    // =========================================================================
+
+    protected function executePayload(Submission $submission): IntegrationResult
     {
-        if ($this->_client) {
-            return $this->_client;
+        $this->beginPayloadDelivery($submission);
+
+        try {
+            $fieldValues = $this->getFieldMappingValues($submission, $this->fieldMapping);
+
+            $newInterests = ArrayHelper::remove($fieldValues, 'interests');
+            $payload = $this->mapContactData($fieldValues);
+
+            if (isset($payload['opt_in_form_id'])) {
+                // The opt-in endpoint rejects empty custom fields, the contacts endpoint wants every field
+                foreach ($payload['custom_fields'] ?? [] as $key => $value) {
+                    if ($value == null) {
+                        unset($payload['custom_fields'][$key]);
+                    }
+                }
+
+                if (empty($payload['custom_fields'])) {
+                    unset($payload['custom_fields']);
+                }
+
+                $this->deliverPayload($submission, 'opt-ins', $payload);
+
+                return $this->resultForPayload(true);
+            }
+
+            $existingContact = $this->getExistingContact($fieldValues['email'] ?? '');
+
+            if ($existingContact) {
+                $contactId = $existingContact['id'];
+                unset($payload['source']);
+                $response = $this->deliverPayload($submission, "contacts/$contactId", $payload, 'PUT');
+            } else {
+                $response = $this->deliverPayload($submission, 'contacts', $payload);
+                $contactId = $response['id'] ?? null;
+            }
+
+            // Cancelled by an event hook
+            if ($response === false) {
+                return $this->resultForPayload(true);
+            }
+
+            if ($newInterests && $contactId) {
+                $this->subscribeContactToInterests($contactId, $newInterests);
+            }
+        } catch (Throwable $e) {
+            Integration::apiError($this, $e);
+
+            return $this->resultForPayload(false);
         }
 
-        $username = str_replace('D-', '', App::parseEnv($this->apiUsername));
+        return $this->resultForPayload(true);
+    }
 
-        return $this->_client = Craft::createGuzzleClient([
+    protected function defineRules(): array
+    {
+        $rules = parent::defineRules();
+
+        $rules[] = [['apiKey', 'apiUsername'], 'required'];
+
+        return $rules;
+    }
+
+    protected function defineClient(): Client
+    {
+        $username = str_replace('D-', '', (string)App::parseEnv($this->apiUsername));
+
+        return Craft::createGuzzleClient([
             'base_uri' => 'https://api.flexmail.eu/',
             'auth' => [$username, App::parseEnv($this->apiKey)],
         ]);
     }
 
+    protected function subscribeContactToInterests(int|string $contactId, string $newInterests): void
+    {
+        $newInterests = array_filter(array_map('trim', explode(',', $newInterests)));
 
-    // Protected Methods
-    // =========================================================================
+        $currentInterestIds = array_map(fn($interest) => $interest['interest_id'], $this->getPaginated("contacts/$contactId/interest-subscriptions"));
+        $availableInterests = collect($this->getPaginated('interests'));
 
+        foreach ($newInterests as $interestName) {
+            $interest = $availableInterests->firstWhere('name', $interestName);
 
-    protected function getPaginated(string $uri, array $options = [])
+            if ($interest && !in_array($interest['id'], $currentInterestIds)) {
+                $this->request('POST', "contacts/$contactId/interest-subscriptions", ['json' => ['interest_id' => $interest['id']]]);
+            }
+        }
+    }
+
+    protected function getPaginated(string $uri, array $options = []): array
     {
         $limit = 250;
         $offset = 0;
@@ -298,54 +260,47 @@ class Flexmail extends EmailMarketing
         $total = $response['total'] ?? 0;
         $items = $response['_embedded']['item'] ?? [];
 
-        while ($total > ($offset+$limit)) {
+        while ($total > ($offset + $limit)) {
             $offset += $limit;
             $options['query']['offset'] = $offset;
             $response = $this->request('GET', $uri, $options);
             $items = array_merge($items, $response['_embedded']['item'] ?? []);
         }
 
-        return array_map(function ($item) {
-            if (isset($item['_links'])) {
-                unset($item['_links']);
-            }
+        return array_map(function($item) {
+            unset($item['_links']);
+
             return $item;
         }, $items);
     }
 
-    protected function mapContactData($fieldValues): array {
-        $targetSource = $this->listId;
+    protected function mapContactData(array $fieldValues): array
+    {
+        $targetSource = (string)$this->listId;
 
-        if (str_contains($targetSource, 'opt_in_form-')){
-            $optInFormId = str_replace('opt_in_form-', '', $targetSource);
-            $data = [
-                'opt_in_form_id' => intval($optInFormId)
-            ];
+        if (str_contains($targetSource, 'opt_in_form-')) {
+            $data = ['opt_in_form_id' => (int)str_replace('opt_in_form-', '', $targetSource)];
         } else {
-            $data = [
-                'source' => intval($targetSource)
-            ];
+            $data = ['source' => (int)$targetSource];
         }
 
+        // Default fields
+        foreach (array_merge(array_keys($this->defaultFields), ['language']) as $key) {
+            $data[$key] = ArrayHelper::remove($fieldValues, $key) ?? '';
+        }
+
+        // Custom fields
         $data['custom_fields'] = [];
 
-        // default fields
-        foreach (array_merge(array_keys($this->defaultFields), ['language']) as $key) {
-            $value = ArrayHelper::remove($fieldValues, $key);
-            $data[$key] = $value ?? '';
-        }
-
-        // custom fields
-        $customFields = $this->getPaginated('custom-fields');
-        foreach ($customFields as $customField) {
+        foreach ($this->getPaginated('custom-fields') as $customField) {
             $key = $customField['placeholder'];
             $value = ArrayHelper::remove($fieldValues, $key);
 
             if ($value) {
                 if ($customField['type'] == 'multiple_choice' && !is_array($value)) {
-                    $value = array_filter(array_map('trim', explode(',', $value)));
+                    $value = array_values(array_filter(array_map('trim', explode(',', $value))));
                 } elseif ($customField['type'] == 'numeric') {
-                    $value = floatval($value);
+                    $value = (float)$value;
                 } elseif ($customField['type'] == 'date') {
                     $value = date('Y-m-d', strtotime($value));
                 }
@@ -354,7 +309,7 @@ class Flexmail extends EmailMarketing
             $data['custom_fields'][$key] = $value;
         }
 
-        if (count($data['custom_fields']) == 0) {
+        if (empty($data['custom_fields'])) {
             unset($data['custom_fields']);
         }
 
@@ -363,9 +318,11 @@ class Flexmail extends EmailMarketing
 
     protected function getExistingContact(string $email): ?array
     {
-        $contacts = $this->getPaginated('contacts', ['query'=>['email'=>$email]]);
+        if ($email === '') {
+            return null;
+        }
 
-        foreach ($contacts as $contact) {
+        foreach ($this->getPaginated('contacts', ['query' => ['email' => $email]]) as $contact) {
             if (isset($contact['email']) && strcasecmp(trim($contact['email']), trim($email)) === 0) {
                 return $contact;
             }
